@@ -13,24 +13,49 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup MSVC Compiler
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Install Faust via Chocolatey
-        run: choco install faust -y
-
-      - name: Compile Faust DSP to JUCE C++ project
-        shell: cmd
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          set PATH=C:\Program Files\Faust\bin;%PATH%
-          faust2juce -vst3 -nvoices 0 saturn1.dsp
+          choco install faust -y
+          refreshenv
 
-      - name: Build VST3 with MSBuild
-        shell: cmd
+      - name: Find Faust and Compile DSP to C++
+        shell: pwsh
         run: |
-          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          msbuild saturn1\Builds\VisualStudio2022\saturn1.sln /p:Configuration=Release /p:Platform=x64
+          $faustExe = (Get-ChildItem -Path "C:\" -Filter "faust.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          $faustBin = Split-Path $faustExe -Parent
+          $faustRoot = Split-Path $faustBin -Parent
+          Write-Host "Found Faust at: $faustBin"
+          $env:PATH = "$faustBin;$env:PATH"
+          faust -a vst.cpp -i saturn1.dsp -o saturn1.cpp
+
+      - name: Download VST3 SDK & Build VST3
+        shell: pwsh
+        run: |
+          git clone --recursive --depth 1 https://github.com/steinbergmedia/vst3sdk.git
+          New-Item -ItemType Directory -Force -Path build
+          
+          $cmakeLists = @"
+          cmake_minimum_required(VERSION 3.15)
+          project(Saturn1 VERSION 1.0.0)
+          set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
+          set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
+          set(SMTG_ADD_VST3_PLUGINS_SAMPLES OFF CACHE BOOL "" FORCE)
+          set(SMTG_ADD_VST3_HOSTING_SAMPLES OFF CACHE BOOL "" FORCE)
+          add_subdirectory(vst3sdk)
+          
+          smtg_add_vst3plugin(Saturn1 saturn1.cpp)
+          target_include_directories(Saturn1 PRIVATE "C:/Program Files/Faust/include")
+          "@
+          
+          Set-Content -Path "CMakeLists.txt" -Value $cmakeLists
+          cmake -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release
 
       - name: Upload compiled VST3
         uses: actions/upload-artifact@v4
         with:
           name: Saturn1-Windows-VST3
-          path: saturn1/Builds/VisualStudio2022/x64/Release/VST3/
+          path: build/VST3/Release/
