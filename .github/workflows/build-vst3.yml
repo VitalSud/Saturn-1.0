@@ -29,10 +29,8 @@ jobs:
           $faustRoot = Split-Path (Split-Path $faustExe -Parent) -Parent
           $archFile = "$faustRoot\share\faust\juce\juce-plugin.cpp"
           
-          # Generate JUCE plugin C++ directly from Faust
           & $faustExe -i -a "$archFile" saturn1.dsp -o FaustPluginProcessor.cpp
           
-          # Clone JUCE
           git clone --depth 1 --branch 7.0.12 https://github.com/juce-framework/JUCE.git
           
           $cmakeLists = @"
@@ -50,6 +48,7 @@ jobs:
               FORMATS VST3
               PRODUCT_NAME "Saturn 1")
               
+          juce_generate_juce_header(Saturn1)
           target_sources(Saturn1 PRIVATE FaustPluginProcessor.cpp)
           target_compile_definitions(Saturn1 PUBLIC
               JUCE_WEB_BROWSER=0
