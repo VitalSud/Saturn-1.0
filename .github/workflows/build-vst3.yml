@@ -1,0 +1,36 @@
+name: Build Saturn 1 VST3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-windows-vst3:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Faust via Chocolatey
+        run: choco install faust -y
+
+      - name: Compile Faust DSP to JUCE C++ project
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          set PATH=C:\Program Files\Faust\bin;%PATH%
+          faust2juce -vst3 -nvoices 0 saturn1.dsp
+
+      - name: Build VST3 with MSBuild
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          msbuild saturn1\Builds\VisualStudio2022\saturn1.sln /p:Configuration=Release /p:Platform=x64
+
+      - name: Upload compiled VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: Saturn1-Windows-VST3
+          path: saturn1/Builds/VisualStudio2022/x64/Release/VST3/
