@@ -33,10 +33,17 @@ jobs:
           }
           $faustBin = Split-Path $faustExe -Parent
           $faustRoot = Split-Path $faustBin -Parent
-          $archDir = "$faustRoot\share\faust"
           
-          # Use faust2vst3 architecture wrapper directly
-          & $faustExe -i -a "$archDir\vst3.cpp" saturn1.dsp -o saturn1.cpp
+          # Find the exact vst3 architecture file in Faust installation
+          $vst3Arch = (Get-ChildItem -Path $faustRoot -Filter "*vst3*.cpp" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (-not $vst3Arch) {
+            Write-Host "Available architectures:"
+            Get-ChildItem -Path "$faustRoot\share\faust" -Filter "*vst*"
+            exit 1
+          }
+          Write-Host "Using architecture: $vst3Arch"
+          
+          & $faustExe -i -a "$vst3Arch" saturn1.dsp -o saturn1.cpp
           "FAUST_INC=$faustRoot\include" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Download VST3 SDK & Build Only Saturn1
