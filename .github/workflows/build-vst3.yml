@@ -19,7 +19,7 @@ jobs:
       - name: Install Faust via Chocolatey
         run: choco install faust -y
 
-      - name: Compile DSP to C++
+      - name: Compile DSP to VST3 C++
         shell: pwsh
         run: |
           $paths = @(
@@ -31,35 +31,40 @@ jobs:
           if (-not $faustExe) {
             $faustExe = (Get-ChildItem -Path "C:\Program Files", "C:\ProgramData\chocolatey" -Filter "faust.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           }
-          Write-Host "Found Faust at: $faustExe"
           $faustBin = Split-Path $faustExe -Parent
           $faustRoot = Split-Path $faustBin -Parent
+          $archDir = "$faustRoot\share\faust"
+          
+          # Use faust2vst3 architecture wrapper directly
+          & $faustExe -i -a "$archDir\vst3.cpp" saturn1.dsp -o saturn1.cpp
           "FAUST_INC=$faustRoot\include" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          & $faustExe -a vst.cpp -i saturn1.dsp -o saturn1.cpp
 
-      - name: Download VST3 SDK & Build VST3
+      - name: Download VST3 SDK & Build Only Saturn1
         shell: pwsh
         run: |
           git clone --recursive --depth 1 https://github.com/steinbergmedia/vst3sdk.git
-          New-Item -ItemType Directory -Force -Path build
           
           $incPath = $env:FAUST_INC -replace '\\', '/'
           $cmakeLists = @"
           cmake_minimum_required(VERSION 3.15)
           project(Saturn1 VERSION 1.0.0)
+          
           set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
           set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
-          set(SMTG_ADD_VST3_PLUGINS_SAMPLES OFF CACHE BOOL "" FORCE)
-          set(SMTG_ADD_VST3_HOSTING_SAMPLES OFF CACHE BOOL "" FORCE)
+          set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
+          set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES OFF CACHE BOOL "" FORCE)
+          set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
+          
           add_subdirectory(vst3sdk)
           
           smtg_add_vst3plugin(Saturn1 saturn1.cpp)
           target_include_directories(Saturn1 PRIVATE "$incPath")
+          target_link_libraries(Saturn1 PRIVATE sdk)
           "@
           
           Set-Content -Path "CMakeLists.txt" -Value $cmakeLists
           cmake -B build -G "Visual Studio 17 2022" -A x64
-          cmake --build build --config Release
+          cmake --build build --config Release --target Saturn1
 
       - name: Upload compiled VST3
         uses: actions/upload-artifact@v4
