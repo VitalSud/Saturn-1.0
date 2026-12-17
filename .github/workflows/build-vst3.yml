@@ -50,6 +50,7 @@ jobs:
               
           juce_generate_juce_header(Saturn1)
           target_sources(Saturn1 PRIVATE FaustPluginProcessor.cpp)
+          target_include_directories(Saturn1 PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/Saturn1_artefacts")
           target_compile_definitions(Saturn1 PUBLIC
               JUCE_WEB_BROWSER=0
               JUCE_USE_CURL=0
